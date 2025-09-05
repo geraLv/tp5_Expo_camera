@@ -1,46 +1,82 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
 import {
+  Modal,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
+import CrearModal from "../components/CrearModal";
 
-import { useRouter } from "expo-router";
+export default function LoginScreen() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [showCamera, setShowCamera] = useState(false);
+  const [hasFace, setHasFace] = useState<boolean | null>(null);
 
-export default function App() {
-  const navigation = useRouter();
+  useEffect(() => {
+    (async () => {
+      const v = await AsyncStorage.getItem("faceRegistered");
+      setHasFace(v === "true");
+    })();
+  }, []);
+
+  const handleFakeLogin = () => {
+    if (email.trim().length > 0) router.replace("/home");
+  };
+
+  const handleFaceLoginSuccessSimulado = () => {
+    setShowCamera(false);
+    router.replace("/home");
+  };
+
   return (
     <View style={styles.container}>
-      <View style={[styles.form]}>
-        <Text style={styles.title}>Iniciar Sesión</Text>
+      <Text style={styles.title}>Login</Text>
 
-        <Text>Ingrese su C.U.I.L</Text>
-        <TextInput
-          style={styles.textInput}
-          placeholder="C.U.I.L "
-          placeholderTextColor="#999"
+      <Text style={styles.label}>Email (opcional):</Text>
+      <TextInput
+        placeholder="tu@email.com"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        style={styles.input}
+      />
+
+      <Pressable style={styles.buttonPrimary} onPress={handleFakeLogin}>
+        <Text style={styles.buttonText}>Iniciar sesión (simulado)</Text>
+      </Pressable>
+
+      <Text style={styles.or}>o</Text>
+
+      {/* Flujo nuevo */}
+      <Pressable
+        style={styles.buttonCamera}
+        onPress={() => router.push("/camera")}
+      >
+        <Text style={styles.buttonText}>Ingresar con rostro</Text>
+      </Pressable>
+
+      <Pressable
+        style={[styles.buttonGhost]}
+        onPress={() => router.push("/register")}
+      >
+        <Text style={styles.buttonGhostText}>
+          {hasFace ? "Registrar rostro" : "Registrar rostro"}
+        </Text>
+      </Pressable>
+
+      {/* Modal de cámara SIMULADA (TP5) - lo dejamos para tus pruebas */}
+      <Modal visible={showCamera} animationType="slide">
+        <CrearModal
+          onCancel={() => setShowCamera(false)}
+          onRecognized={handleFaceLoginSuccessSimulado}
         />
-
-        <Text>Reconocimiento Facial</Text>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => navigation.replace("/camera")}
-        >
-          <MaterialIcons name="face" size={24} color="#fff" />
-          <Text style={styles.buttonText}>Reconocimiento facial</Text>
-        </TouchableOpacity>
-        <View style={{ flexDirection: "row", gap: 4 }}>
-          <Text>¿No tenes una cuenta?</Text>
-          <Text
-            style={{ color: "blue" }}
-            onPress={() => navigation.replace("/register")}
-          >
-            Registrate
-          </Text>
-        </View>
-      </View>
+      </Modal>
     </View>
   );
 }
@@ -48,50 +84,46 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    padding: 24,
     justifyContent: "center",
-    backgroundColor: "#f2f2f2",
-    paddingHorizontal: 20,
-  },
-  form: {
-    gap: 10,
+    gap: 16,
     backgroundColor: "#fff",
-    padding: 30,
-    borderRadius: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 6,
   },
   title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    color: "#333",
+    fontSize: 28,
+    fontWeight: "700",
     textAlign: "center",
-    marginBottom: 24,
+    marginBottom: 8,
   },
-  textInput: {
+  label: { fontSize: 14, color: "#333" },
+  input: {
     borderWidth: 1,
     borderColor: "#ddd",
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 16,
-    backgroundColor: "#fafafa",
   },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#007bff",
+  buttonPrimary: {
+    backgroundColor: "#3b82f6",
     paddingVertical: 14,
-    borderRadius: 12,
-    marginTop: 10,
+    borderRadius: 10,
+    alignItems: "center",
   },
-  buttonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-    marginLeft: 8,
+  buttonCamera: {
+    backgroundColor: "#10b981",
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center",
   },
+  buttonText: { color: "white", fontWeight: "600", fontSize: 16 },
+  or: { textAlign: "center", color: "#666" },
+  buttonGhost: {
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#ddd",
+  },
+  buttonGhostText: { color: "#111", fontWeight: "600", fontSize: 16 },
 });

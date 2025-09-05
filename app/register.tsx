@@ -1,97 +1,107 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CameraView } from "expo-camera";
+import { useRouter } from "expo-router";
+import React, { useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 
-import { useRouter } from "expo-router";
+const isValidCuil = (v: string) => /^\d{11}$/.test(v.replace(/\D/g, ""));
 
-export default function App() {
-  const navigation = useRouter();
+export default function RegisterScreen() {
+  const [cuil, setCuil] = useState("");
+  const [loading, setLoading] = useState(false);
+  const cameraRef = useRef<CameraView | null>(null);
+  const router = useRouter();
+
+  const handleRegister = async () => {
+    const clean = cuil.replace(/\D/g, "");
+    if (!isValidCuil(clean)) {
+      Alert.alert("CUIL inválido", "Ingresá 11 dígitos (solo números).");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const pic = await cameraRef.current?.takePictureAsync({
+        skipProcessing: true,
+      });
+      if (!pic?.uri) throw new Error("No se pudo capturar la imagen.");
+
+      await AsyncStorage.multiSet([
+        ["faceRegistered", "true"],
+        ["faceCuil", clean],
+      ]);
+
+      Alert.alert("Éxito", "Rostro registrado correctamente", [
+        { text: "OK", onPress: () => router.back() },
+      ]);
+    } catch (err) {
+      const msg = (err as Error).message || "Error al registrar rostro.";
+      Alert.alert("Error", msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <View style={styles.container}>
-      <View style={[styles.form]}>
-        <Text style={styles.title}>Registráte</Text>
-
-        <Text>Ingrese su C.U.I.L</Text>
+    <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <CameraView
+        ref={cameraRef}
+        style={{ flex: 1 }}
+        facing="front"
+        ratio="16:9"
+      />
+      <View style={styles.bottom}>
+        <Text style={styles.label}>CUIL</Text>
         <TextInput
-          style={styles.textInput}
-          placeholder="C.U.I.L "
-          placeholderTextColor="#999"
+          placeholder="20XXXXXXXXX"
+          placeholderTextColor="#aaa"
+          value={cuil}
+          onChangeText={setCuil}
+          keyboardType="number-pad"
+          style={styles.input}
+          maxLength={14}
         />
-
-        <Text>Reconocimiento Facial</Text>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => navigation.replace("/camera")}
+        <Pressable
+          style={[styles.button, loading && { opacity: 0.7 }]}
+          onPress={handleRegister}
+          disabled={loading}
         >
-          <MaterialIcons name="face" size={24} color="#fff" />
-          <Text style={styles.buttonText}>Reconocimiento facial</Text>
-        </TouchableOpacity>
-        <View style={{ flexDirection: "row", gap: 4 }}>
-          <Text>¿Ya tenes una cuenta?</Text>
-          <Text
-            style={{ color: "blue" }}
-            onPress={() => navigation.replace("/")}
-          >
-            Inicia sesión
-          </Text>
-        </View>
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.text}>Registrar rostro</Text>
+          )}
+        </Pressable>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    backgroundColor: "#f2f2f2",
-    paddingHorizontal: 20,
-  },
-  form: {
-    gap: 10,
-    backgroundColor: "#fff",
-    padding: 30,
-    borderRadius: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    color: "#333",
-    textAlign: "center",
-    marginBottom: 24,
-  },
-  textInput: {
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 12,
+  bottom: { padding: 16, backgroundColor: "#000", gap: 10 },
+  label: { color: "#fff" },
+  input: {
+    backgroundColor: "#111",
+    color: "#fff",
+    borderRadius: 8,
     padding: 12,
-    marginBottom: 16,
-    fontSize: 16,
-    backgroundColor: "#fafafa",
+    borderWidth: 1,
+    borderColor: "#333",
   },
   button: {
-    flexDirection: "row",
+    backgroundColor: "#10b981",
+    padding: 14,
+    borderRadius: 8,
     alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#007bff",
-    paddingVertical: 14,
-    borderRadius: 12,
-    marginTop: 10,
   },
-  buttonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-    marginLeft: 8,
-  },
+  text: { color: "#fff", fontWeight: "600" },
 });

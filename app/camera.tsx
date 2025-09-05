@@ -1,163 +1,222 @@
-import { MaterialIcons } from "@expo/vector-icons";
-import {
-  Camera,
-  CameraType,
-  CameraView,
-  useCameraPermissions,
-} from "expo-camera";
-import { useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CameraView } from "expo-camera";
+import { useRouter } from "expo-router";
+import * as VideoThumbnails from "expo-video-thumbnails";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
+  Alert,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  TextInput,
   View,
 } from "react-native";
+import { recognizeFace } from "../utils/api";
 
-import { useRouter } from "expo-router";
+const isValidCuil = (v: string) => /^\d{11}$/.test(v.replace(/\D/g, ""));
 
-export default function App() {
-  const navigation = useRouter();
-  const [facing, setFacing] = useState<CameraType>("front");
-  const [permission, requestPermission] = useCameraPermissions();
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
-  const cameraRef = useRef<CameraClass | null>(null);
+export default function FaceLoginScreen() {
+  const cameraRef = useRef<CameraView | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [cuilInput, setCuilInput] = useState("");
+  const [readyToScan, setReadyToScan] = useState(false);
+  const router = useRouter();
 
-  useEffect(() => {
-    (async () => {
-      const { status } = await Camera.requestCameraPermissionsAsync();
-      setHasPermission(status === "granted");
-    })();
-  }, []);
+  const captureSilentImage = async (): Promise<string> => {
+    const recPromise = cameraRef.current?.recordAsync({ maxDuration: 1 });
+    setTimeout(() => {
+      try {
+        cameraRef.current?.stopRecording();
+      } catch {}
+    }, 600);
+    const video = await recPromise;
+    if (!video?.uri) throw new Error("No se pudo grabar el video corto.");
+    const { uri: frameUri } = await VideoThumbnails.getThumbnailAsync(
+      video.uri,
+      { time: 0 }
+    );
+    return frameUri;
+  };
 
-  if (!permission) {
-    return <View />;
-  }
+  const handleEnableScan = async () => {
+    const clean = cuilInput.replace(/\D/g, "");
+    if (!isValidCuil(clean)) {
+      Alert.alert("CUIL inválido", "Ingresá 11 dígitos (solo números).");
+      setReadyToScan(false);
+      return;
+    }
 
-  const takePhoto = async () => {
-    if (cameraRef.current) {
-      const photoData = await cameraRef.current.takePictureAsync({
-        quality: 0.7,
-      });
-      setPhoto(photoData.uri);
-      const timer = setTimeout(() => {
-        navigation.replace("/home");
-      }, 1000);
-      return () => clearTimeout(timer);
+    setReadyToScan(true);
+    await AsyncStorage.setItem("faceCuil", clean);
+  };
+
+  const handleLogin = async () => {
+    const clean = cuilInput.replace(/\D/g, "");
+    if (!isValidCuil(clean)) {
+      Alert.alert("CUIL inválido", "Ingresá 11 dígitos (solo números).");
+      return;
+    }
+    if (!readyToScan) {
+      Alert.alert(
+        "Verificación pendiente",
+        'Primero ingresá tu CUIL y tocá "Habilitar escaneo".'
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      let photoUri: string;
+      try {
+        photoUri = await captureSilentImage();
+      } catch {
+        const pic = await cameraRef.current?.takePictureAsync({
+          skipProcessing: true,
+        });
+        if (!pic?.uri) throw new Error("No se pudo capturar la imagen.");
+        photoUri = pic.uri;
+      }
+
+      const result = await recognizeFace({ uri: photoUri });
+      console.log("RECOGNIZE RAW =>", result.raw);
+
+      if (result.kind === "no_face") {
+        Alert.alert(
+          "Imagen inválida",
+          "No se detectó un rostro en la foto. Intentá de nuevo."
+        );
+        return;
+      }
+      if (result.kind === "not_found") {
+        Alert.alert(
+          "No reconocido",
+          "Se detectó un rostro, pero no coincide con ningún registro."
+        );
+        return;
+      }
+      if (result.kind === "error") {
+        Alert.alert(
+          "Error",
+          result.message || "No se pudo completar el reconocimiento."
+        );
+        return;
+      }
+
+      const recognizedCuil = (result.cuil || "").toString().replace(/\D/g, "");
+      if (!recognizedCuil) {
+        Alert.alert(
+          "Identidad desconocida",
+          "El servidor no devolvió identidad del rostro. Acceso denegado."
+        );
+        return;
+      }
+
+      if (recognizedCuil !== clean) {
+        Alert.alert(
+          "No coincide",
+          `El rostro corresponde al CUIL ${recognizedCuil}, pero ingresaste ${clean}.`
+        );
+        return;
+      }
+
+      router.replace("/home");
+    } catch (err) {
+      const msg = (err as Error).message || "Error en reconocimiento facial.";
+      Alert.alert("Error", msg);
+    } finally {
+      setLoading(false);
     }
   };
 
-  if (!permission.granted) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.message}>
-          Necesitamos tu permiso para acceder a la cámara
-        </Text>
-        <Button onPress={requestPermission} title="Dar permiso" />
-      </View>
-    );
-  }
-
-  function toggleCameraFacing() {
-    setFacing((current) => (current === "back" ? "front" : "back"));
-  }
-
   return (
-    <View style={{ flex: 1 }}>
-      <CameraView ref={cameraRef} style={{ flex: 1 }} facing="front">
-        {/* Overlay simulando marco de rostro */}
-        {!photo ? (
-          <View style={styles.overlay}>
-            <View style={styles.faceFrame} />
-            <Text style={styles.instruction}>
-              Alinea tu rostro dentro del círculo
-            </Text>
+    <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <View style={styles.topPanel}>
+        <Text style={styles.label}>CUIL</Text>
+        <TextInput
+          placeholder="20XXXXXXXXX"
+          placeholderTextColor="#aaa"
+          value={cuilInput}
+          onChangeText={(t) => {
+            setCuilInput(t);
+            setReadyToScan(false);
+          }}
+          keyboardType="number-pad"
+          style={styles.input}
+          maxLength={14}
+        />
+        <Pressable
+          style={[styles.buttonCheck, loading && { opacity: 0.7 }]}
+          onPress={handleEnableScan}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.text}>Habilitar escaneo</Text>
+          )}
+        </Pressable>
+        <Text
+          style={[styles.small, { color: readyToScan ? "#22c55e" : "#aaa" }]}
+        >
+          {readyToScan
+            ? "CUIL listo. Podés escanear."
+            : "Ingresá tu CUIL y habilitá el escaneo."}
+        </Text>
+      </View>
 
-            {/* Botón de disparo */}
-            <TouchableOpacity style={styles.captureButton} onPress={takePhoto}>
-              <MaterialIcons name="camera-alt" size={28} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.loadingContainer}>
-            <View
-              style={{
-                backgroundColor: "rgba(700,700,700,0.10)",
-                padding: 20,
-                borderRadius: 10,
-              }}
-            >
-              <ActivityIndicator size="large" color="white" />
-            </View>
-          </View>
-        )}
-      </CameraView>
+      <CameraView
+        ref={cameraRef}
+        style={{ flex: 1 }}
+        facing="front"
+        ratio="16:9"
+      />
+
+      <View style={styles.bottom}>
+        <Pressable
+          style={[
+            styles.buttonScan,
+            (loading || !readyToScan) && { opacity: 0.6 },
+          ]}
+          onPress={handleLogin}
+          disabled={loading || !readyToScan}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.text}>Escanear y entrar</Text>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  camera: {
-    flex: 1,
-  },
-  message: {
-    textAlign: "center",
-    paddingBottom: 10,
-  },
-  resultText: {
+  topPanel: { padding: 16, backgroundColor: "#000", gap: 10 },
+  label: { color: "#fff" },
+  input: {
+    backgroundColor: "#111",
     color: "#fff",
-    fontSize: 20,
-    marginBottom: 20,
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.4)",
-  },
-  captureButton: {
-    backgroundColor: "rgba(0,0,0,0.7)",
-    padding: 18,
-    borderRadius: 50,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,50,0.6)",
-  },
-  faceFrame: {
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    borderWidth: 3,
-    borderColor: "#00ffcc",
-    backgroundColor: "transparent",
-  },
-  resultImage: {
-    width: 300,
-    height: 400,
-    borderRadius: 16,
-  },
-  instruction: {
-    position: "absolute",
-    bottom: 100,
-    color: "#fff",
-    fontSize: 18,
-    textAlign: "center",
-    fontWeight: "600",
-  },
-  flipButton: {
-    position: "absolute",
-    bottom: 40,
-    right: 30,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    borderRadius: 8,
     padding: 12,
-    borderRadius: 30,
+    borderWidth: 1,
+    borderColor: "#333",
   },
+  buttonCheck: {
+    backgroundColor: "#64748b",
+    padding: 12,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  bottom: { padding: 16, backgroundColor: "#000" },
+  buttonScan: {
+    backgroundColor: "#3b82f6",
+    padding: 14,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  text: { color: "#fff", fontWeight: "600" },
+  small: { fontSize: 12 },
 });
