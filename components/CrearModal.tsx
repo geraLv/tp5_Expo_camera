@@ -25,7 +25,6 @@ export default function CrearModal({ onCancel, onRecognized }: Props) {
         await requestPermission();
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!permission) {

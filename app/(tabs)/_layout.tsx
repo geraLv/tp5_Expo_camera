@@ -5,8 +5,6 @@ import { IconSymbol } from "@/components/ui/IconSymbol";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 export default function TabLayout() {
-  // const colorScheme = useColorScheme();
-
   return (
     <GestureHandlerRootView>
       <Tabs>
@@ -25,6 +23,15 @@ export default function TabLayout() {
             title: "Explore",
             tabBarIcon: ({ color }) => (
               <IconSymbol size={28} name="paperplane.fill" color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="admin"
+          options={{
+            title: "Admin",
+            tabBarIcon: ({ color }) => (
+              <IconSymbol size={28} name="square.grid.2x2.fill" color={color} />
             ),
           }}
         />

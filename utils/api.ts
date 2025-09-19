@@ -210,9 +210,7 @@ export async function isCuilRegistered(
         return true;
       }
       if (res.status === 404) return false;
-    } catch {
-      // ignoramos y probamos el siguiente
-    }
+    } catch {}
   }
 
   return undefined;
